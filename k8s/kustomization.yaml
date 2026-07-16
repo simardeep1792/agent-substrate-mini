@@ -1,0 +1,7 @@
+resources:
+  - namespace.yaml
+  - serviceaccount.yaml
+  - redis.yaml
+  - worker.yaml
+  - gateway.yaml
+  - frontend.yaml

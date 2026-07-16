@@ -1,0 +1,50 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: agent-worker
+  namespace: agent-substrate-mini
+spec:
+  clusterIP: None
+  selector:
+    app: agent-worker
+  ports:
+    - name: http
+      port: 9000
+      targetPort: 9000
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: agent-worker
+  namespace: agent-substrate-mini
+spec:
+  serviceName: agent-worker
+  replicas: 3
+  selector:
+    matchLabels:
+      app: agent-worker
+  template:
+    metadata:
+      labels:
+        app: agent-worker
+    spec:
+      containers:
+        - name: worker
+          image: us-central1-docker.pkg.dev/edip-aurora-fgc/agent-substrate-mini/backend:latest
+          imagePullPolicy: Always
+          command: ["uvicorn", "worker:app", "--host", "0.0.0.0", "--port", "9000"]
+          env:
+            - name: REDIS_URL
+              value: redis://redis:6379/0
+            - name: WORKER_ID
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            - name: MAX_SESSIONS_PER_WORKER
+              value: "50"
+          ports:
+            - containerPort: 9000
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 9000

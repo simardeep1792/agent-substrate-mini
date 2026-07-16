@@ -1,0 +1,51 @@
+services:
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+
+  worker-0:
+    build:
+      context: ./backend
+    command: uvicorn worker:app --host 0.0.0.0 --port 9000
+    environment:
+      WORKER_ID: worker-0
+      REDIS_URL: redis://redis:6379/0
+    ports:
+      - "9000:9000"
+    depends_on:
+      - redis
+
+  worker-1:
+    build:
+      context: ./backend
+    command: uvicorn worker:app --host 0.0.0.0 --port 9000
+    environment:
+      WORKER_ID: worker-1
+      REDIS_URL: redis://redis:6379/0
+    ports:
+      - "9001:9000"
+    depends_on:
+      - redis
+
+  gateway:
+    build:
+      context: ./backend
+    command: uvicorn gateway:app --host 0.0.0.0 --port 8000
+    environment:
+      REDIS_URL: redis://redis:6379/0
+      WORKER_URLS: http://worker-0:9000,http://worker-1:9000
+      IDLE_TIMEOUT_SECONDS: 30
+      SNAPSHOT_BACKEND: redis
+    depends_on:
+      - redis
+      - worker-0
+      - worker-1
+
+  frontend:
+    build:
+      context: ./frontend
+    ports:
+      - "38080:80"
+    depends_on:
+      - gateway

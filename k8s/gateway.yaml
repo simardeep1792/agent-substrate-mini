@@ -1,0 +1,50 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: gateway
+  namespace: agent-substrate-mini
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: gateway
+  template:
+    metadata:
+      labels:
+        app: gateway
+    spec:
+      serviceAccountName: gateway
+      containers:
+        - name: gateway
+          image: us-central1-docker.pkg.dev/edip-aurora-fgc/agent-substrate-mini/backend:latest
+          imagePullPolicy: Always
+          command: ["uvicorn", "gateway:app", "--host", "0.0.0.0", "--port", "8000"]
+          env:
+            - name: REDIS_URL
+              value: redis://redis:6379/0
+            - name: WORKER_URLS
+              value: http://agent-worker-0.agent-worker:9000,http://agent-worker-1.agent-worker:9000,http://agent-worker-2.agent-worker:9000
+            - name: IDLE_TIMEOUT_SECONDS
+              value: "60"
+            - name: SNAPSHOT_BACKEND
+              value: gcs
+            - name: SNAPSHOT_BUCKET
+              value: edip-aurora-fgc-agent-substrate-mini-snapshots
+          ports:
+            - containerPort: 8000
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 8000
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: gateway
+  namespace: agent-substrate-mini
+spec:
+  selector:
+    app: gateway
+  ports:
+    - port: 8000
+      targetPort: 8000
