@@ -12,27 +12,47 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      GCP_CONFIGURED: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER != '' && secrets.GCP_SERVICE_ACCOUNT != '' && vars.GCP_REGION != '' && vars.GCP_PROJECT_ID != '' && vars.ARTIFACT_REPOSITORY != '' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: google-github-actions/auth@v2
+      - name: Build backend image
+        run: docker build -t agent-substrate-mini-backend:${{ github.sha }} ./backend
+
+      - name: Build frontend image
+        run: docker build -t agent-substrate-mini-frontend:${{ github.sha }} ./frontend
+
+      - name: Authenticate to Google Cloud
+        if: env.GCP_CONFIGURED == 'true'
+        uses: google-github-actions/auth@v3
         with:
           workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
           service_account: ${{ secrets.GCP_SERVICE_ACCOUNT }}
 
-      - uses: google-github-actions/setup-gcloud@v2
+      - name: Set up gcloud
+        if: env.GCP_CONFIGURED == 'true'
+        uses: google-github-actions/setup-gcloud@v3
 
       - name: Configure Docker
+        if: env.GCP_CONFIGURED == 'true'
         run: gcloud auth configure-docker "${{ vars.GCP_REGION }}-docker.pkg.dev" --quiet
 
-      - name: Build and push backend
+      - name: Tag and push backend
+        if: env.GCP_CONFIGURED == 'true'
         run: |
           IMAGE="${{ vars.GCP_REGION }}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/${{ vars.ARTIFACT_REPOSITORY }}/backend:${{ github.sha }}"
-          docker build -t "$IMAGE" ./backend
+          docker tag agent-substrate-mini-backend:${{ github.sha }} "$IMAGE"
           docker push "$IMAGE"
 
-      - name: Build and push frontend
+      - name: Tag and push frontend
+        if: env.GCP_CONFIGURED == 'true'
         run: |
           IMAGE="${{ vars.GCP_REGION }}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/${{ vars.ARTIFACT_REPOSITORY }}/frontend:${{ github.sha }}"
-          docker build -t "$IMAGE" ./frontend
+          docker tag agent-substrate-mini-frontend:${{ github.sha }} "$IMAGE"
           docker push "$IMAGE"
+
+      - name: Skip GCP push notice
+        if: env.GCP_CONFIGURED != 'true'
+        run: |
+          printf '%s\n' 'Docker builds passed. Skipping Artifact Registry push because GCP GitHub variables/secrets are not configured.'
